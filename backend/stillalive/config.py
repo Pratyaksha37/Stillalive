@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     planner_interval_minutes: int = 15
     heartbeat_url: str = ""
 
+    # Database backups taken before a migration
+    backup_dir: str = "./backups"
+
     # Smart links
     edge_shared_secret: str = ""
 

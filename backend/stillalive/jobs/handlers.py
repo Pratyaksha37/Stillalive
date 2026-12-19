@@ -16,7 +16,7 @@ from stillalive.rules import stale_rules
 Handler = Callable[[Session, Job], None]
 HANDLERS: dict[str, Handler] = {}
 # Handlers that commit their own progress in separate sessions (so visitors see each step).
-OWN_TRANSACTION = {"wake"}
+OWN_TRANSACTION = {"wake", "migration_step"}
 
 
 def handler(name: str):
@@ -105,6 +105,44 @@ def health_check(session: Session, job: Job) -> None:
     )
 
 
+@handler("warm_plan")
+def warm_plan(session: Session, job: Job) -> None:
+    """Every 10 minutes: queue warm-ups for open, budget-approved warm windows."""
+    from stillalive import warming
+
+    warming.schedule(session, utcnow())
+
+
+@handler("warm")
+def warm(session: Session, job: Job) -> None:
+    from stillalive import warming
+
+    warming.warm(session, job.payload["window_id"], job.payload["pool"])
+
+
+@handler("migration_plan")
+def migration_plan(session: Session, job: Job) -> None:
+    from stillalive import migrate
+    from stillalive.models import Migration
+
+    resource = _resource(session, job)
+    open_ = session.scalar(
+        select(Migration).where(
+            Migration.resource_id == resource.id,
+            Migration.state.not_in(["completed", "rolled_back", "refused", "failed"]),
+        )
+    )
+    if open_ is None:
+        migrate.plan(session, resource, switch_target={})
+
+
+@handler("migration_step")
+def migration_step(session: Session, job: Job) -> None:
+    from stillalive import migrate
+
+    migrate.run(job.payload["migration_id"])
+
+
 @handler("rule_review")
 def rule_review(session: Session, job: Job) -> None:
     events.record(
@@ -122,3 +160,5 @@ def schedule_planner(session: Session) -> None:
     minutes = get_settings().planner_interval_minutes
     slot = now - timedelta(minutes=now.minute % minutes, seconds=now.second, microseconds=now.microsecond)
     queue.enqueue(session, "plan", key=f"plan:{slot:%Y%m%d%H%M}", run_at=slot)
+    warm_slot = now - timedelta(minutes=now.minute % 10, seconds=now.second, microseconds=now.microsecond)
+    queue.enqueue(session, "warm_plan", key=f"warm_plan:{warm_slot:%Y%m%d%H%M}", run_at=warm_slot)

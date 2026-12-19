@@ -25,6 +25,10 @@ from stillalive.security.crypto import open_sealed
 log = logging.getLogger(__name__)
 
 
+# Propose a migration this long before a fixed expiry, leaving time for two approvals.
+MIGRATION_LEAD = timedelta(days=10)
+
+
 class ActionsPaused(Exception):
     pass
 
@@ -156,6 +160,19 @@ def schedule_followups(
         )
     if a.alerts and a.next_risk and a.next_risk_at:
         _send_risk_alert(session, resource, rule, a, now)
+    if (
+        a.next_risk == "expiry"
+        and a.next_risk_at
+        and a.next_risk_at - now <= MIGRATION_LEAD
+        and resource.connection is not None
+        and actions_enabled(resource)
+    ):
+        queue.enqueue(
+            session,
+            "migration_plan",
+            key=f"migration_plan:{resource.id}:{a.next_risk_at:%Y%m%d}",
+            resource_id=resource.id,
+        )
 
 
 def _send_risk_alert(session: Session, resource: Resource, rule: Rule, a: Assessment, now: datetime) -> None:
