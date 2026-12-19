@@ -64,6 +64,53 @@ Each step commits before the next one starts, so a worker restart picks up where
 | Render Postgres | Expires 30 days after creation | Reads the expiry date from the API; alerts at 7 days, 72 hours and 24 hours |
 | Supabase | Paused after 7 days of low activity | Runs a read-only query every 3 days |
 | Qdrant Cloud | Suspended after 1 week, deleted 3 weeks later | Lists collections and reads one point every 3 days; deletion alerts are marked urgent |
+| Railway | Sleeps after minutes without outbound traffic | Reads deployment state; wakes on demand |
+| MongoDB Atlas | Paused after 30 days without connections | Connects and reads one document every 10 days; resumes a paused cluster on request |
+| Neon | Scales to zero, resumes in milliseconds | No action needed; warns at 80% of the monthly compute allowance |
+
+When a resource is already paused, the dashboard shows how to recover it: a Supabase project can be restored within 90 days, and an Atlas cluster can be resumed.
+
+## Also included
+
+- **TLS certificate and domain expiry** for every HTTPS host a project uses, with alerts at 14 days, 7 days and 72 hours. Domains come from RDAP. Platform-managed domains are skipped.
+- **Demo login check:** the end-to-end check can sign in first with the demo's published credentials, then reuse the session.
+- **Model quota check:** a response showing the demo's own LLM key is out of credit fails as "demo broken: model quota", even when it returns HTTP 200.
+- **Status badge** for a README: `/badge/<slug>.svg` shows "verified 2h ago · ready in 4s".
+- **Weekly digest** on Monday morning in your time zone: what changed, what is at risk next week, and free hours used.
+- **Free-tier advisor:** warns when you add a resource with a fixed expiry.
+- **Cold-start trend:** wake time per deploy and commit, with slow boots flagged.
+- **Archive mode:** snapshots databases, stops every action and keeps a static record of the project.
+
+## Config as code
+
+Keep projects in a `.lifecycle.yml` file in your repository ([example](examples/lifecycle.yml)) and sync it from the CLI:
+
+```bash
+stillalive login --url https://stillalive.example.com --email you@example.com
+stillalive validate
+stillalive apply --dry-run
+stillalive apply
+stillalive status
+```
+
+Or from a GitHub Actions workflow:
+
+```yaml
+- uses: Pratyaksha37/Stillalive@main
+  with:
+    url: ${{ secrets.STILLALIVE_URL }}
+    token: ${{ secrets.STILLALIVE_TOKEN }}
+```
+
+## Self-hosting
+
+If you don't want to hand cloud tokens to a hosted service, run the whole stack yourself:
+
+```bash
+cp .env.example .env
+docker compose run --rm api stillalive gen-key   # paste into STILLALIVE_MASTER_KEY
+docker compose up -d                             # dashboard on :3000, API on :8000
+```
 
 ## Running locally
 

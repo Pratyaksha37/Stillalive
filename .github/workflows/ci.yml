@@ -66,3 +66,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx wrangler deploy --dry-run --outdir dist
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t stillalive-backend backend
+      - run: docker run --rm stillalive-backend stillalive --help
+      - run: docker run --rm stillalive-backend pg_dump --version
+      - run: docker build -t stillalive-dashboard dashboard
+      - run: cp .env.example .env && docker compose config -q
