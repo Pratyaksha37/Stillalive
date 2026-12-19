@@ -101,3 +101,39 @@ class RenderAdapter(Adapter):
             raise AdapterError("Render web service has no URL to wake")
         path = (resource.settings or {}).get("wake_path", "")
         return self.probe_origin(resource.url, path)
+
+    # --- migration support (owner-approved actions only) ---------------------------------
+
+    def postgres(self, postgres_id: str) -> dict:
+        return self.api("GET", f"/postgres/{postgres_id}")
+
+    def connection_string(self, postgres_id: str) -> str:
+        info = self.api("GET", f"/postgres/{postgres_id}/connection-info")
+        value = info.get("externalConnectionString")
+        if not value:
+            raise AdapterError("Render did not return an external connection string")
+        return value
+
+    def create_postgres(self, name: str, like: dict) -> dict:
+        owner = (like.get("owner") or {}).get("id") or like.get("ownerId")
+        if not owner:
+            raise AdapterError("cannot tell which Render workspace owns the source database")
+        body = {"name": name, "plan": "free", "ownerId": owner, "version": like.get("version")}
+        if like.get("region"):
+            body["region"] = like["region"]
+        return self.api("POST", "/postgres", json=body)
+
+    def delete_postgres(self, postgres_id: str) -> None:
+        self.api("DELETE", f"/postgres/{postgres_id}")
+
+    def get_env_var(self, service_id: str, key: str) -> str | None:
+        try:
+            return self.api("GET", f"/services/{service_id}/env-vars/{key}").get("value")
+        except AdapterError:
+            return None
+
+    def set_env_var(self, service_id: str, key: str, value: str) -> None:
+        self.api("PUT", f"/services/{service_id}/env-vars/{key}", json={"value": value})
+
+    def deploy(self, service_id: str) -> str:
+        return self.api("POST", f"/services/{service_id}/deploys", json={}).get("id", "")

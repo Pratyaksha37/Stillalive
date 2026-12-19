@@ -18,13 +18,14 @@
 
 - provider: render
   kind: postgres
-  version: 1
+  version: 2
   verified_at: 2026-12-19
   source_url: https://render.com/free
   status_page: https://status.render.com/api/v2/status.json
   rule:
     failure_class: expires
     expires_after_days: 30
+    free_storage_gb: 1
     activity: not applicable
     keep_safe: none
     recovery: back up, recreate, restore and update the connection string before expiry
