@@ -2,13 +2,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from stillalive import events, lifecycle
+from stillalive import events, healthcheck, lifecycle, smartlinks
+from stillalive import wake as wakes
 from stillalive.adapters import ADAPTERS
 from stillalive.api.deps import current_user, owned_project, owned_resource
 from stillalive.db import get_session
-from stillalive.models import Actor, Event, Project, ProviderConnection, Resource, User
+from stillalive.graph import CycleError, wake_levels, wake_order
+from stillalive.models import Actor, Event, Project, ProviderConnection, Resource, User, Wake
 from stillalive.rules import get_rule
 from stillalive.schemas import (
+    CheckOut,
     EventOut,
     LastAction,
     ProjectIn,
@@ -17,6 +20,7 @@ from stillalive.schemas import (
     ResourceIn,
     ResourceOut,
     ResourceUpdate,
+    WakeOut,
 )
 
 router = APIRouter(tags=["projects"])
@@ -59,8 +63,6 @@ def _validate_dependencies(project: Project, resource_id: str | None, depends_on
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"dependencies not in this project: {unknown}")
     if resource_id and resource_id in depends_on:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "a resource cannot depend on itself")
-    from stillalive.graph import CycleError, wake_order
-
     graph = {r.id: list(r.depends_on or []) for r in project.resources}
     if resource_id:
         graph[resource_id] = depends_on
@@ -273,3 +275,61 @@ def audit_log(
         .limit(limit)
     )
     return session.scalars(stmt).all()
+
+
+# --- health checks, wakes and smart-link analytics ---------------------------------------
+
+
+@router.post("/projects/{project_id}/check", response_model=CheckOut)
+def check_project(
+    project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    project = owned_project(project_id, user, session)
+    result = healthcheck.run_check(project)
+    events.record(
+        session,
+        "health_check",
+        user_id=user.id,
+        actor=Actor.user,
+        project_id=project.id,
+        ok=result.ok,
+        detail=result.detail,
+        seconds=result.seconds,
+    )
+    return CheckOut(**{k: getattr(result, k) for k in CheckOut.model_fields})
+
+
+@router.get("/projects/{project_id}/wake-order")
+def project_wake_order(
+    project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    project = owned_project(project_id, user, session)
+    names = {r.id: r.name for r in project.resources}
+    levels = wake_levels({r.id: list(r.depends_on or []) for r in project.resources})
+    return [[{"id": rid, "name": names[rid]} for rid in level] for level in levels]
+
+
+@router.post("/projects/{project_id}/wake", response_model=WakeOut, status_code=202)
+def wake_project(
+    project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    project = owned_project(project_id, user, session)
+    wake, _ = wakes.start_wake(session, project, trigger="owner")
+    return wake
+
+
+@router.get("/projects/{project_id}/wakes", response_model=list[WakeOut])
+def list_wakes(project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    project = owned_project(project_id, user, session)
+    stmt = select(Wake).where(Wake.project_id == project.id).order_by(Wake.started_at.desc()).limit(50)
+    return session.scalars(stmt).all()
+
+
+@router.get("/projects/{project_id}/analytics")
+def project_analytics(
+    project_id: str,
+    days: int = Query(30, ge=1, le=365),
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    return smartlinks.analytics(session, owned_project(project_id, user, session), days)

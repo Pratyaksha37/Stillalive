@@ -79,6 +79,7 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     smart_link_slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     redirect_url: HttpUrl | None = None
+    fallback_url: HttpUrl | None = None
     health_check: dict[str, Any] = {}
     priority: int = 100
 
@@ -87,6 +88,7 @@ class ProjectUpdate(BaseModel):
     name: str | None = None
     smart_link_slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     redirect_url: HttpUrl | None = None
+    fallback_url: HttpUrl | None = None
     health_check: dict[str, Any] | None = None
     priority: int | None = None
     archived: bool | None = None
@@ -150,6 +152,7 @@ class ProjectOut(ORM):
     name: str
     smart_link_slug: str | None
     redirect_url: str | None
+    fallback_url: str | None
     health_check: dict[str, Any]
     priority: int
     archived: bool
@@ -173,3 +176,22 @@ class RuleOut(BaseModel):
     verified_at: datetime
     stale: bool
     rule: dict[str, Any]
+
+
+class CheckOut(BaseModel):
+    ok: bool
+    detail: str
+    status: int | None
+    seconds: float
+    configured: bool
+
+
+class WakeOut(ORM):
+    id: str
+    status: str
+    trigger: str
+    steps: list[dict[str, Any]]
+    detail: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    seconds: float | None
