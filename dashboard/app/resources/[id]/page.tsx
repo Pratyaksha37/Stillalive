@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import MigrationPanel from "@/components/MigrationPanel";
 import { StateBadge } from "@/components/ResourceTable";
 import Shell from "@/components/Shell";
 import { ApiError, api, del, type EventItem, patch, post, type Resource } from "@/lib/api";
@@ -118,6 +119,9 @@ function ResourceView() {
         </button>
       </div>
       {error && <p className="error">{error}</p>}
+      {resource.provider === "render" && resource.kind === "postgres" && resource.connection_id && (
+        <MigrationPanel resourceId={resource.id} />
+      )}
       <h2>Event log</h2>
       <ul className="log panel">
         {events.map((e) => (

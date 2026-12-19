@@ -31,6 +31,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           Stillalive
         </Link>
         <Link href="/">Projects</Link>
+        <Link href="/budget">Budget</Link>
         <Link href="/connections">Connections</Link>
         <Link href="/events">Event log</Link>
         <Link href="/settings">Settings</Link>

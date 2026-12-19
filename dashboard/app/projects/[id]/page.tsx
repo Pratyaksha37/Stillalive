@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import DemoPanel from "@/components/DemoPanel";
 import ResourceTable from "@/components/ResourceTable";
+import WarmWindows from "@/components/WarmWindows";
 import Shell from "@/components/Shell";
 import {
   ApiError,
@@ -61,6 +62,7 @@ function ProjectView() {
       <AddResource project={project} onAdded={load} />
       <Dependencies project={project} onChanged={load} />
       <DemoPanel key={project.id} project={project} onSaved={load} />
+      <WarmWindows projectId={project.id} />
       {error && <p className="error">{error}</p>}
     </>
   );

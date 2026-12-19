@@ -49,6 +49,15 @@ export function eventSummary(type: string, payload: Record<string, unknown>): st
       return `Credential rejected: ${p.error}`;
     case "job_failed":
       return `${p.job_type} failed after ${p.attempts} attempts: ${p.error}`;
+    case "warm_window_dropped":
+    case "migration_step":
+    case "migration_rolled_back":
+    case "migration_refused":
+      return p.detail ?? type;
+    case "approval_requested":
+      return `Approval needed: ${p.step}`;
+    case "approval_granted":
+      return `Approved: ${p.step}`;
     case "advisor":
       return p.detail ?? "Advice";
     default:
