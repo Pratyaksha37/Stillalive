@@ -53,7 +53,9 @@ def test_health_check_requires_real_answer(session, project):
         "json": {"q": "ping"},
         "expect_text": '"answer"',
     }
-    respx.post("https://web.example/api/ask").mock(return_value=httpx.Response(200, text="<html>loading</html>"))
+    respx.post("https://web.example/api/ask").mock(
+        return_value=httpx.Response(200, text="<html>loading</html>")
+    )
     result = healthcheck.run_check(project)
     assert not result.ok and result.reason == "missing_text"
 
@@ -78,7 +80,14 @@ def _chain(session, user, project):
     conn = make_connection(session, user, "supabase", {"access_token": "t"})
     db = make_resource(session, project, conn, "supabase", "postgres", external_id="abc", name="db")
     api = make_resource(
-        session, project, None, "render", "web_service", url="https://api.example", name="api", depends_on=[db.id]
+        session,
+        project,
+        None,
+        "render",
+        "web_service",
+        url="https://api.example",
+        name="api",
+        depends_on=[db.id],
     )
     session.commit()
     return db, api
@@ -92,7 +101,11 @@ def test_wake_runs_in_dependency_order_and_waits_for_check(session, user, projec
         side_effect=lambda req: calls.append("api") or httpx.Response(200)
     )
     check = respx.get("https://web.example/api/ask").mock(
-        side_effect=[httpx.Response(502), httpx.Response(200, text="no"), httpx.Response(200, text='{"answer":1}')]
+        side_effect=[
+            httpx.Response(502),
+            httpx.Response(200, text="no"),
+            httpx.Response(200, text='{"answer":1}'),
+        ]
     )
     wake, created = wakes.start_wake(session, project)
     session.commit()
