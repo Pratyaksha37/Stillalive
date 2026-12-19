@@ -21,6 +21,23 @@ CLI / config ────────┘                       ▲
 - **Jobs** are stored in Postgres with idempotency keys, so retries never act twice. Failed jobs retry with exponential backoff and jitter. A job that keeps failing sends an alert instead of retrying forever.
 - **Credentials** use envelope encryption: each credential gets its own AES-256-GCM data key, wrapped by a master key (local, or AWS KMS). Every decryption is written to the audit log.
 
+## Smart links
+
+`/p/<slug>` wakes a project for a visitor. It is served by a Cloudflare Worker ([`edge/`](edge)) so the link itself never cold-starts, and a built-in version runs in the API for self-hosting.
+
+- Resources wake in dependency order (database, then API, then frontend). A visitor is redirected only when the project's end-to-end check passes, not when the first URL returns 200.
+- While the project wakes, the loading page says so plainly. After 3 minutes it shows a fallback such as a recording or screenshots.
+- Visitors who arrive at the same time share one wake. A project that woke recently gets a direct redirect.
+- Link previews, crawlers and email scanners trigger a free warm-up but aren't counted as visits. Visits are rate-limited per IP and per link, and a failed wake has a cooldown, so nobody can burn your free hours by repeatedly hitting the link.
+- Analytics show visits, median wake time, and how many visitors left before the demo was ready.
+
+```bash
+cd edge
+npm install
+npx wrangler secret put EDGE_SHARED_SECRET   # same value as STILLALIVE_EDGE_SHARED_SECRET
+npx wrangler deploy                          # set API_URL in wrangler.toml first
+```
+
 ## Supported platforms
 
 | Platform | Failure | What Stillalive does |
