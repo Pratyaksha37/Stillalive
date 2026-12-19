@@ -11,6 +11,7 @@ from stillalive.adapters.base import Adapter, AuthError, Observation
 from stillalive.db import utcnow
 from stillalive.jobs import queue
 from stillalive.models import (
+    Actor,
     AlertLog,
     ConnectionStatus,
     ProviderConnection,
@@ -230,9 +231,51 @@ def refresh(session: Session, resource: Resource, now: datetime | None = None) -
             mark_connection_broken(session, resource.connection, str(exc))
         obs = Observation(state=S.unknown, detail=str(exc))
     apply_observation(session, resource, obs, now)
+    _allowance_alert(session, resource, obs, now)
     a = evaluate(session, resource, rule, now)
     schedule_followups(session, resource, rule, a, now)
     return a
+
+
+def _allowance_alert(session: Session, resource: Resource, obs: Observation, now: datetime) -> None:
+    """Monthly compute or credit allowances (Neon compute hours): warn once at 80%."""
+    share = obs.raw.get("compute_share")
+    if share is None or share < 0.8:
+        return
+    alerts.dispatch(
+        session,
+        resource.project.user,
+        alerts.Alert(
+            subject=f"{resource.name}: {share:.0%} of free compute used",
+            body=f"{obs.detail} Optional warming is paused for this resource until the period resets.",
+            dedupe_key=f"allowance-80:{resource.id}:{now:%Y%m}",
+        ),
+        resource=resource,
+    )
+
+
+def recover(session: Session, resource: Resource) -> str:
+    """Owner-requested recovery of a paused or suspended resource, where the platform allows it."""
+    adapter = get_adapter(session, resource, "recover")
+    if hasattr(adapter, "restore"):
+        result = adapter.restore(resource)
+    elif hasattr(adapter, "resume"):
+        result = adapter.resume(resource)
+    else:
+        rule = get_rule(resource.provider, resource.kind)
+        raise ActionsPaused(
+            (rule.get("recovery") if rule else None)
+            or "This platform has no recovery API; check its dashboard."
+        )
+    events.record(
+        session,
+        "recovery_requested",
+        resource=resource,
+        actor=Actor.user,
+        detail=result.detail,
+        undo=result.undo,
+    )
+    return result.detail
 
 
 def keep_safe(session: Session, resource: Resource, reason: str, now: datetime | None = None) -> None:
