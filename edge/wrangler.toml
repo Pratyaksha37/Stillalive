@@ -1,0 +1,11 @@
+name = "stillalive-links"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+# The loading page is shared with the backend's built-in smart-link page.
+rules = [{ type = "Text", globs = ["**/*.html"], fallthrough = true }]
+
+[vars]
+API_URL = "https://api.example.com"
+
+# Set with: wrangler secret put EDGE_SHARED_SECRET
