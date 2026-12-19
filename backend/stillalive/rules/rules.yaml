@@ -1,0 +1,60 @@
+# Free-tier lifecycle rules, one entry per provider and resource kind.
+# Platforms change these often: bump `version` and `verified_at` whenever a rule is re-checked.
+# Times are in days unless the key says otherwise.
+
+- provider: render
+  kind: web_service
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://render.com/docs/free
+  status_page: https://status.render.com/api/v2/status.json
+  rule:
+    failure_class: sleeps
+    idle_minutes: 15
+    wake_seconds: 60
+    free_hours_per_month: 750
+    activity: inbound HTTP or WebSocket traffic
+    keep_safe: none
+
+- provider: render
+  kind: postgres
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://render.com/free
+  status_page: https://status.render.com/api/v2/status.json
+  rule:
+    failure_class: expires
+    expires_after_days: 30
+    activity: not applicable
+    keep_safe: none
+    recovery: back up, recreate, restore and update the connection string before expiry
+
+- provider: supabase
+  kind: postgres
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://supabase.com/docs/guides/platform/pausing-projects
+  status_page: https://status.supabase.com/api/v2/status.json
+  rule:
+    failure_class: suspended
+    inactivity_days: 7
+    keep_safe_interval_days: 3
+    restorable_days: 90
+    activity: database activity
+    keep_safe: lightweight read query through the Management API
+    recovery: restore the project from the dashboard or API within 90 days
+
+- provider: qdrant
+  kind: vector_db
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://qdrant.tech/documentation/cloud-pricing-payments/
+  rule:
+    failure_class: suspended_then_deleted
+    inactivity_days: 7
+    keep_safe_interval_days: 3
+    delete_after_suspend_days: 21
+    alert_priority: high
+    activity: use of the cluster
+    keep_safe: list collections and scroll one point
+    recovery: resume the cluster from the Qdrant Cloud console before the deletion date
