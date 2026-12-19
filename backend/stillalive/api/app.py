@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from stillalive import __version__
-from stillalive.api.routes import auth, connections, meta, projects, public
+from stillalive.api.routes import auth, budgets, connections, meta, projects, public
 from stillalive.config import get_settings
 from stillalive.db import session_scope
 from stillalive.rules import sync_rules
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for module in (meta, auth, connections, projects):
+    for module in (meta, auth, connections, projects, budgets):
         app.include_router(module.router, prefix="/api")
     app.include_router(public.router)
     return app
