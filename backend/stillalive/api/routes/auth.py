@@ -90,6 +90,19 @@ def update_me(
     return user_out(user)
 
 
+@router.post("/tokens", response_model=TokenOut, status_code=201)
+def create_api_token(
+    days: int = 365, user: User = Depends(current_user), session: Session = Depends(get_session)
+) -> TokenOut:
+    """Long-lived token for the CLI and the GitHub Action."""
+    days = max(1, min(days, 730))
+    token = new_token()
+    expires = utcnow() + timedelta(days=days)
+    session.add(AuthSession(token_hash=token_hash(token), user_id=user.id, expires_at=expires))
+    events.record(session, "api_token_created", user_id=user.id, actor=Actor.user, days=days)
+    return TokenOut(token=token, expires_at=expires)
+
+
 @router.post("/totp/setup")
 def totp_setup(user: User = Depends(current_user)) -> dict:
     """Returns a secret to add to an authenticator app; confirm with /totp/enable."""

@@ -6,8 +6,9 @@ from stillalive import events, healthcheck, lifecycle, smartlinks
 from stillalive import wake as wakes
 from stillalive.adapters import ADAPTERS
 from stillalive.api.deps import current_user, owned_project, owned_resource
-from stillalive.db import get_session
+from stillalive.db import get_session, utcnow
 from stillalive.graph import CycleError, wake_levels, wake_order
+from stillalive.jobs import queue
 from stillalive.models import Actor, Event, Project, ProviderConnection, Resource, User, Wake
 from stillalive.rules import get_rule
 from stillalive.schemas import (
@@ -245,6 +246,18 @@ def keep_safe_now(
     return resource_out(session, resource)
 
 
+@router.post("/resources/{resource_id}/recover")
+def recover_resource(
+    resource_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    """Restore a paused Supabase project or resume a paused Atlas cluster."""
+    resource = owned_resource(resource_id, user, session)
+    try:
+        return {"detail": lifecycle.recover(session, resource)}
+    except lifecycle.ActionsPaused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
 # --- events -----------------------------------------------------------------------------
 
 
@@ -333,3 +346,73 @@ def project_analytics(
     session: Session = Depends(get_session),
 ):
     return smartlinks.analytics(session, owned_project(project_id, user, session), days)
+
+
+@router.get("/projects/{project_id}/cold-starts")
+def cold_starts(project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Wake time per deploy, so a slow boot introduced by a commit is visible."""
+    project = owned_project(project_id, user, session)
+    ids = [r.id for r in project.resources]
+    rows = session.scalars(
+        select(Event)
+        .where(Event.resource_id.in_(ids), Event.type == "wake")
+        .order_by(Event.created_at)
+        .limit(2000)
+    ).all()
+    names = {r.id: r.name for r in project.resources}
+    groups: dict[tuple[str, str], list] = {}
+    for e in rows:
+        response = e.payload.get("response") or {}
+        if response.get("seconds") is None:
+            continue
+        key = (e.resource_id, response.get("deploy_id") or "unknown")
+        groups.setdefault(key, []).append((e.created_at, response["seconds"], response.get("commit", "")))
+    out = []
+    previous: dict[str, float] = {}
+    for (rid, deploy), samples in sorted(groups.items(), key=lambda kv: kv[1][0][0]):
+        secs = sorted(s for _, s, _ in samples)
+        median = secs[len(secs) // 2]
+        prev = previous.get(rid)
+        out.append(
+            {
+                "resource": names.get(rid, rid),
+                "deploy_id": deploy,
+                "commit": samples[-1][2],
+                "first_seen": samples[0][0],
+                "wakes": len(secs),
+                "median_seconds": median,
+                "regression": bool(prev and median > prev * 1.5 and median - prev > 5),
+            }
+        )
+        previous[rid] = median
+    return out
+
+
+@router.post("/projects/{project_id}/archive", response_model=ProjectOut)
+def archive_project(
+    project_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    """Retire a project cleanly: snapshot its data, stop all actions, keep a static record."""
+    project = owned_project(project_id, user, session)
+    project.archived = True
+    record = [
+        {
+            "name": r.name,
+            "provider": r.provider,
+            "kind": r.kind,
+            "external_id": r.external_id,
+            "url": r.url,
+            "state": r.state.state.value if r.state else "unknown",
+            "last_activity_at": r.state.last_activity_at.isoformat()
+            if r.state and r.state.last_activity_at
+            else None,
+        }
+        for r in project.resources
+    ]
+    events.record(
+        session, "archived", user_id=user.id, actor=Actor.user, project_id=project.id, record=record
+    )
+    for r in project.resources:
+        if r.provider == "render" and r.kind == "postgres" and r.connection_id:
+            queue.enqueue(session, "snapshot", key=f"snapshot:{r.id}:{utcnow():%Y%m%d}", resource_id=r.id)
+    return project_out(session, project)

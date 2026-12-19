@@ -52,6 +52,22 @@ def plan(session: Session, job: Job) -> None:
                 key=f"health_check:{project.id}:{slot}",
                 payload={"project_id": project.id},
             )
+    day = now.strftime("%Y%m%d")
+    for project in session.scalars(select(Project).where(Project.archived.is_(False))):
+        queue.enqueue(
+            session,
+            "expiry_check",
+            key=f"expiry_check:{project.id}:{day}",
+            payload={"project_id": project.id},
+        )
+    for user_id in session.scalars(select(Project.user_id).distinct()):
+        queue.enqueue(
+            session,
+            "digest",
+            key=f"digest:{user_id}:{now:%G%V}",
+            payload={"user_id": user_id},
+            run_at=_digest_time(session, user_id, now),
+        )
     for rule in stale_rules(now):
         queue.enqueue(
             session,
@@ -102,7 +118,25 @@ def health_check(session: Session, job: Job) -> None:
         detail=result.detail,
         seconds=result.seconds,
         status=result.status,
+        reason=result.reason,
     )
+    if not result.ok and result.configured:
+        from stillalive import alerts
+
+        subject = (
+            f"{project.name}: demo broken, model quota"
+            if result.reason == "model_quota"
+            else f"{project.name}: demo check failing"
+        )
+        alerts.dispatch(
+            session,
+            project.user,
+            alerts.Alert(
+                subject=subject,
+                body=f"{result.detail}\n\nVisitors see the fallback page until this passes again.",
+                dedupe_key=f"check-failed:{project.id}:{result.reason}:{utcnow():%Y%m%d}",
+            ),
+        )
 
 
 @handler("warm_plan")
@@ -141,6 +175,60 @@ def migration_step(session: Session, job: Job) -> None:
     from stillalive import migrate
 
     migrate.run(job.payload["migration_id"])
+
+
+@handler("expiry_check")
+def expiry_check(session: Session, job: Job) -> None:
+    from stillalive import certs
+
+    project = session.get(Project, job.payload["project_id"])
+    if project is not None and not project.archived:
+        certs.check_project(session, project, utcnow())
+
+
+@handler("digest")
+def digest(session: Session, job: Job) -> None:
+    from stillalive import digest as weekly
+    from stillalive.models import User
+
+    user = session.get(User, job.payload["user_id"])
+    if user is not None:
+        weekly.send(session, user, utcnow())
+
+
+def _digest_time(session: Session, user_id: str, now):
+    """Monday 08:00 in the user's time zone, this ISO week."""
+    from zoneinfo import ZoneInfo
+
+    from stillalive.models import User
+
+    user = session.get(User, user_id)
+    tz = ZoneInfo((user.timezone if user else None) or "UTC")
+    local = now.astimezone(tz)
+    monday = (local - timedelta(days=local.weekday())).replace(hour=8, minute=0, second=0, microsecond=0)
+    return monday
+
+
+@handler("snapshot")
+def snapshot(session: Session, job: Job) -> None:
+    """Archive mode: keep a dump of a database before it expires or is deleted."""
+    from pathlib import Path
+
+    from stillalive import migrate
+    from stillalive.dbops import PgDbOps
+
+    resource = _resource(session, job)
+    adapter = migrate._render(session, resource, "snapshot")
+    path = Path(migrate.backup_dir()) / f"archive-{resource.id}-{utcnow():%Y%m%d}.dump"
+    digest = PgDbOps().dump(adapter.connection_string(resource.external_id), path)
+    events.record(
+        session,
+        "snapshot",
+        resource=resource,
+        detail=f"Archived a dump of '{resource.name}' to {path.name}.",
+        sha256=digest,
+        undo="Restore with pg_restore into any Postgres database.",
+    )
 
 
 @handler("rule_review")
