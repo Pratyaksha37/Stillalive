@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Waking {{PROJECT}}</title>
+<style>
+  :root { --bg:#f7f7f5; --fg:#1c1c1a; --muted:#6b6b66; --line:#e4e4df; --ok:#2f6f4f; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --fg:#ececea; --muted:#9b9b95; --line:#2e2e2b; --ok:#6fbf93; --bad:#ef7d74; } }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--fg);
+         font:15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:460px; padding:32px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p { color:var(--muted); margin:0 0 16px; }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:18px 0; }
+  .bar div { height:100%; width:0; background:var(--ok); transition:width .8s linear; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:4px 0; }
+  li.awake, li.passed { color:var(--ok); }
+  li.failed { color:var(--bad); }
+  a { color:var(--ok); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Waking up {{PROJECT}}</h1>
+  <p id="lead">This demo runs on free hosting, which sleeps when nobody is using it. It is starting now
+     and usually takes about {{EXPECTED}} seconds. You will be sent to it automatically once a real
+     request succeeds.</p>
+  <div class="bar"><div id="bar"></div></div>
+  <ul id="steps"></ul>
+  <p id="elapsed"></p>
+  <div id="fallback" class="hidden">
+    <p id="fallback-text">The demo is taking longer than usual to start.</p>
+    <p><a id="fallback-link" href="{{FALLBACK}}">See a recording of the demo</a></p>
+  </div>
+</main>
+<script>
+(function () {
+  var mode = "{{MODE}}", expected = {{EXPECTED}}, statusUrl = "{{STATUS_URL}}", leftUrl = "{{LEFT_URL}}";
+  var fallback = "{{FALLBACK}}", started = Date.now(), done = false;
+  var $ = function (id) { return document.getElementById(id); };
+  if (!fallback) $("fallback-link").parentNode.classList.add("hidden");
+
+  function showFallback(text) {
+    done = true;
+    $("fallback-text").textContent = text;
+    $("fallback").classList.remove("hidden");
+  }
+
+  if (mode === "rate_limited" || mode === "unavailable") {
+    $("title").textContent = "{{PROJECT}} is resting";
+    $("lead").textContent = "This demo was woken many times recently, so it is cooling down to stay within its free hosting limits. Please try again in a few minutes.";
+    document.querySelector(".bar").classList.add("hidden");
+    showFallback("");
+    return;
+  }
+
+  function render(s) {
+    var secs = Math.round((Date.now() - started) / 1000);
+    $("bar").style.width = Math.min(95, (secs / expected) * 100) + "%";
+    $("elapsed").textContent = secs + " s elapsed";
+    var list = $("steps");
+    list.innerHTML = "";
+    (s.steps || []).forEach(function (step) {
+      var li = document.createElement("li");
+      li.className = step.status;
+      var mark = step.status === "awake" || step.status === "passed" ? "✓ " : step.status === "failed" ? "✗ " : "… ";
+      li.textContent = mark + step.name + (step.status === "waking" || step.status === "checking" ? " starting" : "");
+      list.appendChild(li);
+    });
+  }
+
+  function poll() {
+    if (done) return;
+    fetch(statusUrl, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+      render(s);
+      if (s.status === "ready") {
+        done = true;
+        $("bar").style.width = "100%";
+        window.location.replace(s.redirect_url);
+      } else if (s.status === "failed") {
+        showFallback("The demo could not be started right now" + (s.detail ? ": " + s.detail : "."));
+      } else if (s.status === "timeout") {
+        showFallback("The demo is taking longer than 3 minutes to start.");
+      } else {
+        setTimeout(poll, 2000);
+      }
+    }).catch(function () { setTimeout(poll, 4000); });
+  }
+  poll();
+
+  window.addEventListener("pagehide", function () {
+    if (!done && navigator.sendBeacon) navigator.sendBeacon(leftUrl);
+  });
+})();
+</script>
+</body>
+</html>
