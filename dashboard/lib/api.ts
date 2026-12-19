@@ -39,6 +39,7 @@ export interface Project {
   name: string;
   smart_link_slug: string | null;
   redirect_url: string | null;
+  fallback_url: string | null;
   health_check: Record<string, unknown>;
   priority: number;
   archived: boolean;

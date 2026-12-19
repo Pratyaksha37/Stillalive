@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import DemoPanel from "@/components/DemoPanel";
 import ResourceTable from "@/components/ResourceTable";
 import Shell from "@/components/Shell";
 import {
@@ -59,6 +60,7 @@ function ProjectView() {
       <ResourceTable resources={project.resources} />
       <AddResource project={project} onAdded={load} />
       <Dependencies project={project} onChanged={load} />
+      <DemoPanel key={project.id} project={project} onSaved={load} />
       {error && <p className="error">{error}</p>}
     </>
   );
