@@ -272,3 +272,72 @@ class Visit(Base):
     outcome: Mapped[str] = mapped_column(String(32), default="pending")
     waited_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class WarmWindow(Base):
+    """Opt-in period when a project's sleeping services are kept awake, within the budget."""
+
+    __tablename__ = "warm_windows"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="schedule")  # schedule | boost
+    label: Mapped[str] = mapped_column(String(120), default="")
+    days: Mapped[list] = mapped_column(JSON, default=lambda: [0, 1, 2, 3, 4])  # Monday = 0
+    start_local: Mapped[str] = mapped_column(String(5), default="09:00")
+    end_local: Mapped[str] = mapped_column(String(5), default="18:00")
+    starts_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AwakePeriod(Base):
+    """A stretch when a sleeping service was awake because of us or an observed visit."""
+
+    __tablename__ = "awake_periods"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    ended_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    source: Mapped[str] = mapped_column(String(16))  # wake | warm | keep_safe | check
+
+
+class MigrationState(enum.StrEnum):
+    planned = "planned"
+    awaiting_create_approval = "awaiting_create_approval"
+    backing_up = "backing_up"
+    creating_target = "creating_target"
+    restoring = "restoring"
+    verifying = "verifying"
+    awaiting_switch_approval = "awaiting_switch_approval"
+    switching = "switching"
+    completed = "completed"
+    rolled_back = "rolled_back"
+    refused = "refused"
+    failed = "failed"
+
+
+class Migration(Base):
+    """Backup, recreate, restore and switch a database before its fixed expiry."""
+
+    __tablename__ = "migrations"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    resource_id: Mapped[str] = mapped_column(ForeignKey("resources.id", ondelete="CASCADE"), index=True)
+    state: Mapped[MigrationState] = mapped_column(_enum(MigrationState), default=MigrationState.planned)
+    target_external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Where the app reads its connection string: {"provider": "render", "service_id", "env_key"}.
+    switch_target: Mapped[dict] = mapped_column(JSON, default=dict)
+    backup_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    backup_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_stats: Mapped[dict] = mapped_column(JSON, default=dict)
+    target_stats: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Previous connection-string value, envelope-encrypted, so the switch can be undone.
+    undo_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    undo_wrapped_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    log: Mapped[list] = mapped_column(JSON, default=list)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
