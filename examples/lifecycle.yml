@@ -1,0 +1,34 @@
+# Copy to .lifecycle.yml in your repository, then run `stillalive apply`.
+version: 1
+projects:
+  - name: legal-rag
+    smart_link: rag
+    redirect_url: https://legal-rag.vercel.app
+    fallback_url: https://youtu.be/your-demo-recording
+    priority: 10
+    health_check:
+      url: https://legal-rag-api.onrender.com/ask
+      method: POST
+      json: { question: "What is a tort?" }
+      expect_text: '"answer"'
+      interval_hours: 24
+    resources:
+      - name: vectors
+        provider: qdrant
+        kind: vector_db
+        connection: qdrant
+        url: https://xyz.eu-central.aws.cloud.qdrant.io:6333
+        settings: { collection: laws }
+      - name: api
+        provider: render
+        kind: web_service
+        connection: render
+        external_id: srv-abc123
+        url: https://legal-rag-api.onrender.com
+        settings: { wake_path: /health }
+        depends_on: [vectors]
+    warm_windows:
+      - label: recruiter hours
+        days: [mon, tue, wed, thu, fri]
+        start: "09:00"
+        end: "18:00"

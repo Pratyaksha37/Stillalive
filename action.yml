@@ -1,0 +1,38 @@
+name: Stillalive apply
+description: Sync a .lifecycle.yml file to a Stillalive instance.
+branding:
+  icon: shield
+  color: green
+inputs:
+  file:
+    description: Path to the lifecycle file
+    default: .lifecycle.yml
+  url:
+    description: Stillalive instance URL
+    required: true
+  token:
+    description: API token (create one with `stillalive login` or POST /api/auth/tokens)
+    required: true
+  dry-run:
+    description: Show changes without applying them
+    default: "false"
+  prune:
+    description: Remove projects and resources that are not in the file
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install --quiet "${{ github.action_path }}/backend"
+    - shell: bash
+      env:
+        STILLALIVE_URL: ${{ inputs.url }}
+        STILLALIVE_TOKEN: ${{ inputs.token }}
+      run: |
+        args=(apply --file "${{ inputs.file }}")
+        [ "${{ inputs.dry-run }}" = "true" ] && args+=(--dry-run)
+        [ "${{ inputs.prune }}" = "true" ] && args+=(--prune)
+        stillalive "${args[@]}"
