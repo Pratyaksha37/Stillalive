@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from stillalive import events, healthcheck, lifecycle
+from stillalive import budget, events, healthcheck, lifecycle
 from stillalive.adapters.base import AdapterError, AuthError, ProviderUnavailable
 from stillalive.db import session_scope, utcnow
 from stillalive.graph import wake_levels
@@ -126,6 +126,7 @@ def _wake_resource(resource_id: str, deadline: float, sleep, clock) -> tuple[boo
                     st = lifecycle.ensure_state(s, resource)
                     if result.activity_at:
                         st.last_activity_at = result.activity_at
+                        budget.record_awake(s, resource, result.activity_at, "wake")
                     events.record(
                         s, "wake", resource=resource, ok=True, detail=detail, response=result.response
                     )
