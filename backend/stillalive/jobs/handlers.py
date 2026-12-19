@@ -15,6 +15,8 @@ from stillalive.rules import stale_rules
 
 Handler = Callable[[Session, Job], None]
 HANDLERS: dict[str, Handler] = {}
+# Handlers that commit their own progress in separate sessions (so visitors see each step).
+OWN_TRANSACTION = {"wake"}
 
 
 def handler(name: str):
@@ -40,6 +42,16 @@ def plan(session: Session, job: Job) -> None:
     resources = session.scalars(select(Resource).join(Project).where(Project.archived.is_(False))).all()
     for resource in resources:
         queue.enqueue(session, "refresh", key=f"refresh:{resource.id}:{window}", resource_id=resource.id)
+    for project in session.scalars(select(Project).where(Project.archived.is_(False))):
+        hours = (project.health_check or {}).get("interval_hours")
+        if hours:
+            slot = int(now.timestamp() // (float(hours) * 3600))
+            queue.enqueue(
+                session,
+                "health_check",
+                key=f"health_check:{project.id}:{slot}",
+                payload={"project_id": project.id},
+            )
     for rule in stale_rules(now):
         queue.enqueue(
             session,
@@ -64,6 +76,33 @@ def keep_safe(session: Session, job: Job) -> None:
         lifecycle.keep_safe(session, _resource(session, job), job.payload.get("reason", "scheduled"))
     except lifecycle.ActionsPaused:
         return
+
+
+@handler("wake")
+def wake(session: Session, job: Job) -> None:
+    from stillalive.wake import run_wake
+
+    run_wake(job.payload["wake_id"])
+
+
+@handler("health_check")
+def health_check(session: Session, job: Job) -> None:
+    from stillalive import healthcheck
+
+    project = session.get(Project, job.payload["project_id"])
+    if project is None or project.archived:
+        return
+    result = healthcheck.run_check(project)
+    events.record(
+        session,
+        "health_check",
+        user_id=project.user_id,
+        project_id=project.id,
+        ok=result.ok,
+        detail=result.detail,
+        seconds=result.seconds,
+        status=result.status,
+    )
 
 
 @handler("rule_review")

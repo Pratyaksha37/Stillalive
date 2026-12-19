@@ -14,7 +14,7 @@ from stillalive.adapters.base import AdapterError, AuthError, ProviderUnavailabl
 from stillalive.config import get_settings
 from stillalive.db import session_scope
 from stillalive.jobs import queue
-from stillalive.jobs.handlers import HANDLERS, schedule_planner
+from stillalive.jobs.handlers import HANDLERS, OWN_TRANSACTION, schedule_planner
 from stillalive.models import Job, Resource
 
 log = logging.getLogger("stillalive.worker")
@@ -26,8 +26,11 @@ def run_job(session, job: Job) -> None:
         queue.fail(job, f"no handler for job type '{job.type}'", retryable=False)
         return
     try:
-        with session.begin_nested():
+        if job.type in OWN_TRANSACTION:
             fn(session, job)
+        else:
+            with session.begin_nested():
+                fn(session, job)
     except ProviderUnavailable as exc:
         _failed(session, job, str(exc), retryable=True, retry_after=exc.retry_after)
     except AuthError as exc:
