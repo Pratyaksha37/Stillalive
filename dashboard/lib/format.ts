@@ -54,6 +54,12 @@ export function eventSummary(type: string, payload: Record<string, unknown>): st
     case "migration_rolled_back":
     case "migration_refused":
       return p.detail ?? type;
+    case "recovery_requested":
+    case "expiry_check":
+    case "snapshot":
+      return p.detail ?? type;
+    case "health_check":
+      return `${p.ok ? "Check passed" : "Check failed"}: ${p.detail ?? ""}`;
     case "approval_requested":
       return `Approval needed: ${p.step}`;
     case "approval_granted":

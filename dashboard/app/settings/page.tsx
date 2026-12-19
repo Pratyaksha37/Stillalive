@@ -8,7 +8,7 @@ import { ApiError, api, del, patch, post, setToken } from "@/lib/api";
 interface Me {
   email: string;
   timezone: string;
-  alert_channels: { email?: string; telegram_chat_id?: string };
+  alert_channels: { email?: string; telegram_chat_id?: string; digest?: boolean };
   actions_paused: boolean;
   totp_enabled: boolean;
 }
@@ -82,6 +82,15 @@ function Settings() {
             setMe({ ...me, alert_channels: { ...me.alert_channels, telegram_chat_id: e.target.value } })
           }
         />
+        <label style={{ fontWeight: 400 }}>
+          <input
+            type="checkbox"
+            style={{ width: "auto" }}
+            checked={me.alert_channels.digest !== false}
+            onChange={(e) => setMe({ ...me, alert_channels: { ...me.alert_channels, digest: e.target.checked } })}
+          />{" "}
+          Weekly digest on Monday mornings
+        </label>
         <label>Time zone</label>
         <input value={me.timezone} onChange={(e) => setMe({ ...me, timezone: e.target.value })} />
         <p className="row">
@@ -123,11 +132,32 @@ function Settings() {
         {error && <p className="error">{error}</p>}
       </div>
 
+      <ApiToken />
+
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Delete account</h2>
         <p className="muted">Revokes and deletes every stored credential, project and event immediately.</p>
         <button onClick={deleteAccount}>Delete my account</button>
       </div>
     </>
+  );
+}
+
+function ApiToken() {
+  const [token, setToken] = useState<string | null>(null);
+  return (
+    <div className="panel" style={{ marginTop: 16 }}>
+      <h2 style={{ marginTop: 0 }}>API token</h2>
+      <p className="muted">
+        For the CLI and the GitHub Action (<code>stillalive apply</code>). Shown once; valid for a year.
+      </p>
+      {token ? (
+        <input readOnly value={token} onFocus={(e) => e.target.select()} />
+      ) : (
+        <button onClick={async () => setToken((await post<{ token: string }>("/auth/tokens")).token)}>
+          Create token
+        </button>
+      )}
+    </div>
   );
 }

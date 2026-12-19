@@ -14,6 +14,14 @@ const FIELDS: Record<string, { key: string; label: string; optional?: boolean }[
     { key: "management_key", label: "Cloud management key", optional: true },
     { key: "account_id", label: "Cloud account ID", optional: true },
   ],
+  railway: [{ key: "token", label: "API token" }],
+  mongodb_atlas: [
+    { key: "public_key", label: "Public API key" },
+    { key: "private_key", label: "Private API key" },
+    { key: "group_id", label: "Project (group) ID" },
+    { key: "connection_string", label: "Read-only connection string", optional: true },
+  ],
+  neon: [{ key: "api_key", label: "API key" }],
 };
 
 export default function ConnectionsPage() {

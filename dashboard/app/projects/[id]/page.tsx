@@ -40,7 +40,12 @@ function ProjectView() {
   if (!project) return <p className="muted">{error ?? "Loading…"}</p>;
 
   async function toggleArchive() {
-    await patch(`/projects/${id}`, { archived: !project!.archived });
+    if (project!.archived) {
+      await patch(`/projects/${id}`, { archived: false });
+    } else {
+      if (!confirm("Archive this project? Databases are snapshotted and all automated actions stop.")) return;
+      await post(`/projects/${id}/archive`);
+    }
     load();
   }
 
@@ -63,6 +68,8 @@ function ProjectView() {
       <Dependencies project={project} onChanged={load} />
       <DemoPanel key={project.id} project={project} onSaved={load} />
       <WarmWindows projectId={project.id} />
+      <ColdStarts projectId={project.id} />
+      {project.smart_link_slug && <BadgeSnippet slug={project.smart_link_slug} />}
       {error && <p className="error">{error}</p>}
     </>
   );
@@ -276,6 +283,68 @@ function Dependencies({ project, onChanged }: { project: Project; onChanged: () 
         </tbody>
       </table>
       {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+interface ColdStart {
+  resource: string;
+  deploy_id: string;
+  commit: string;
+  first_seen: string;
+  wakes: number;
+  median_seconds: number;
+  regression: boolean;
+}
+
+function ColdStarts({ projectId }: { projectId: string }) {
+  const [rows, setRows] = useState<ColdStart[]>([]);
+  useEffect(() => {
+    api<ColdStart[]>(`/projects/${projectId}/cold-starts`).then(setRows);
+  }, [projectId]);
+  if (rows.length === 0) return null;
+  return (
+    <div className="panel" style={{ marginTop: 24 }}>
+      <h2 style={{ marginTop: 0 }}>Cold-start time per deploy</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Service</th>
+            <th>Deploy</th>
+            <th>Wakes</th>
+            <th>Median</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.resource}-${r.deploy_id}`}>
+              <td>{r.resource}</td>
+              <td className="muted">
+                {r.commit || r.deploy_id} · {new Date(r.first_seen).toLocaleDateString()}
+              </td>
+              <td>{r.wakes}</td>
+              <td className={r.regression ? "risk-danger" : ""}>
+                {r.median_seconds}s{r.regression && " · slower than the previous deploy"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BadgeSnippet({ slug }: { slug: string }) {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const markdown = `[![demo status](${origin}/badge/${slug}.svg)](${origin}/p/${slug})`;
+  return (
+    <div className="panel" style={{ marginTop: 24 }}>
+      <h2 style={{ marginTop: 0 }}>README badge</h2>
+      <p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/badge/${slug}.svg`} alt="demo status" />
+      </p>
+      <input readOnly value={markdown} onFocus={(e) => e.target.select()} />
     </div>
   );
 }

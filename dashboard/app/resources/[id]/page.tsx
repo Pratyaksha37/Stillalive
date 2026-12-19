@@ -105,6 +105,15 @@ function ResourceView() {
         >
           {resource.actions_paused ? "Resume actions" : "Pause actions"}
         </button>
+        {st?.state === "suspended" && ["supabase", "mongodb_atlas"].includes(resource.provider) && (
+          <button
+            className="primary"
+            disabled={!!busy}
+            onClick={() => act("recover", () => post(`/resources/${id}/recover`))}
+          >
+            {busy === "recover" ? "Requesting…" : "Restore it"}
+          </button>
+        )}
         <button
           disabled={!!busy}
           onClick={() =>
