@@ -1,0 +1,59 @@
+# Self-hosted Stillalive: your provider tokens never leave your own machine.
+#   cp .env.example .env   # set STILLALIVE_MASTER_KEY (docker compose run --rm api stillalive gen-key)
+#   docker compose up -d
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: stillalive
+      POSTGRES_PASSWORD: stillalive
+      POSTGRES_DB: stillalive
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stillalive"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build: ./backend
+    env_file: .env
+    environment:
+      STILLALIVE_DATABASE_URL: postgresql+psycopg://stillalive:stillalive@db:5432/stillalive
+    command: ["stillalive", "migrate"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      STILLALIVE_DATABASE_URL: postgresql+psycopg://stillalive:stillalive@db:5432/stillalive
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      STILLALIVE_DATABASE_URL: postgresql+psycopg://stillalive:stillalive@db:5432/stillalive
+    command: ["stillalive", "worker"]
+    volumes: [backups:/data/backups]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        STILLALIVE_API_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  backups:
