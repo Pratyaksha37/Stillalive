@@ -62,12 +62,13 @@ def test_health_check_requires_real_answer(session, project):
 
 @respx.mock
 def test_health_check_detects_quota_errors_behind_200(session, project):
-    project.health_check = {"url": "https://web.example/api/ask", "reject_text": ["insufficient_quota"]}
+    project.health_check = {"url": "https://web.example/api/ask"}
     respx.get("https://web.example/api/ask").mock(
         return_value=httpx.Response(200, json={"error": {"code": "insufficient_quota"}})
     )
     result = healthcheck.run_check(project)
-    assert not result.ok and result.reason == "rejected_text"
+    assert not result.ok and result.reason == "model_quota"
+    assert "model quota" in result.detail
 
 
 # --- wake orchestration -----------------------------------------------------------------

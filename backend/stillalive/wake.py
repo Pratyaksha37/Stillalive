@@ -104,7 +104,7 @@ def run_wake(
         if result.ok:
             check_step.update(status="passed", detail=result.detail)
             return _finish(wake_id, steps, ready=True, detail=result.detail)
-        if result.reason in ("rejected_text", "not_configured"):
+        if result.reason in ("rejected_text", "not_configured", "model_quota", "login_failed"):
             check_step.update(status="failed", detail=result.detail)
             return _finish(wake_id, steps, detail=result.detail)
         if clock() + RETRY_EVERY >= deadline:
