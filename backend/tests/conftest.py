@@ -9,6 +9,7 @@ os.environ.setdefault("STILLALIVE_DATABASE_URL", "sqlite://")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from stillalive import db, status_pages  # noqa: E402
+from stillalive.adapters.base import TokenBucket  # noqa: E402
 from stillalive.alerts import channels  # noqa: E402
 from stillalive.db import Base  # noqa: E402
 from stillalive.models import Project, Resource, User  # noqa: E402
@@ -37,6 +38,8 @@ def sent(monkeypatch):
         channels, "send_telegram", lambda chat, text, http=None: outbox.append(("telegram", chat, text))
     )
     monkeypatch.setattr(status_pages, "indicator", lambda url, http=None: "none")
+    # Provider rate limiting has its own test; don't sleep through it everywhere else.
+    monkeypatch.setattr(TokenBucket, "acquire", lambda self: None)
     return outbox
 
 

@@ -1,14 +1,19 @@
 """Contract tests against recorded provider responses."""
 
+import time
+
 import httpx
 import pytest
 import respx
 
 from stillalive.adapters import adapter_for
-from stillalive.adapters.base import AuthError, ProviderUnavailable
+from stillalive.adapters.base import AuthError, ProviderUnavailable, TokenBucket
 from stillalive.adapters.supabase import KEEP_SAFE_QUERY
 from stillalive.models import Resource
 from stillalive.models import ResourceStateValue as S
+
+# Captured at import, before the test fixtures stub out rate limiting.
+REAL_ACQUIRE = TokenBucket.acquire
 
 
 def res(**kw) -> Resource:
@@ -164,3 +169,12 @@ def test_wake_busts_caches_and_counts_activity():
     assert result.ok and result.activity_at is not None
     req = route.calls.last.request
     assert "_stillalive=" in str(req.url) and req.headers["cache-control"] == "no-cache"
+
+
+def test_token_bucket_throttles():
+    bucket = TokenBucket(rate_per_sec=50, capacity=2)
+    started = time.monotonic()
+    for _ in range(5):
+        REAL_ACQUIRE(bucket)
+    # 2 tokens are free, the next 3 wait 1/50 s each.
+    assert time.monotonic() - started >= 0.05
