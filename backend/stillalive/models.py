@@ -8,6 +8,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -109,6 +110,7 @@ class Project(Base):
     smart_link_slug: Mapped[str | None] = mapped_column(String(64), nullable=True)
     redirect_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     health_check: Mapped[dict] = mapped_column(JSON, default=dict)
+    fallback_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     priority: Mapped[int] = mapped_column(Integer, default=100)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -225,3 +227,48 @@ class AlertLog(Base):
     dedupe_key: Mapped[str] = mapped_column(String(255))
     channel: Mapped[str] = mapped_column(String(32))
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class WakeStatus(enum.StrEnum):
+    waking = "waking"
+    ready = "ready"
+    failed = "failed"
+    timeout = "timeout"
+
+
+class Wake(Base):
+    """One dependency-ordered wake of a project. Concurrent visitors join the same wake."""
+
+    __tablename__ = "wakes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    status: Mapped[WakeStatus] = mapped_column(_enum(WakeStatus), default=WakeStatus.waking)
+    trigger: Mapped[str] = mapped_column(String(32), default="visit")
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    @property
+    def seconds(self) -> float | None:
+        if self.finished_at is None:
+            return None
+        return round((self.finished_at - self.started_at).total_seconds(), 1)
+
+
+class Visit(Base):
+    """A smart-link open. Bots and link previews count as warm-ups, not visits."""
+
+    __tablename__ = "visits"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    wake_id: Mapped[str | None] = mapped_column(ForeignKey("wakes.id", ondelete="SET NULL"), nullable=True)
+    ip_hash: Mapped[str] = mapped_column(String(64), index=True)
+    user_agent: Mapped[str] = mapped_column(String(512), default="")
+    is_bot: Mapped[bool] = mapped_column(Boolean, default=False)
+    js_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    outcome: Mapped[str] = mapped_column(String(32), default="pending")
+    waited_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
