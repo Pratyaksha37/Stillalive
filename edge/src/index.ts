@@ -79,6 +79,14 @@ async function proxy(env: Env, path: string, method: string): Promise<Response> 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const badge = /^\/badge\/([a-z0-9][a-z0-9-]{1,62})\.svg$/.exec(url.pathname);
+    if (badge) {
+      const resp = await apiFetch(env, `/badge/${badge[1]}.svg`);
+      return new Response(resp.body, {
+        status: resp.status,
+        headers: { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" },
+      });
+    }
     const route = parseRoute(url.pathname);
     if (!route) return textPage(404, "Not found", "Nothing here.");
     const visit = url.searchParams.get("visit") ?? "";

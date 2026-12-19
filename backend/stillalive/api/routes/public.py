@@ -4,13 +4,13 @@ import hmac
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from stillalive import smartlinks
+from stillalive import badge, smartlinks
 from stillalive.config import get_settings
-from stillalive.db import get_session
+from stillalive.db import get_session, utcnow
 
 router = APIRouter(tags=["smart links"])
 PAGE = (Path(__file__).resolve().parent.parent.parent / "templates" / "waking.html").read_text()
@@ -89,3 +89,17 @@ def smart_link_left(slug: str, visit: str, session: Session = Depends(get_sessio
 
 def _escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+@router.get("/badge/{slug}.svg", include_in_schema=False)
+def status_badge(slug: str, session: Session = Depends(get_session)) -> Response:
+    project = smartlinks.project_for_slug(session, slug)
+    if project is None:
+        message, color = "unknown", "#9f9f9f"
+    else:
+        message, color = badge.badge_text(session, project, utcnow())
+    return Response(
+        badge.render_svg("demo", message, color),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "max-age=300"},
+    )
