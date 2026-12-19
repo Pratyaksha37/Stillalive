@@ -59,3 +59,57 @@
     activity: use of the cluster
     keep_safe: list collections and scroll one point
     recovery: resume the cluster from the Qdrant Cloud console before the deletion date
+
+- provider: railway
+  kind: web_service
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://docs.railway.com/pricing/free-plan
+  status_page: https://status.railway.com/api/v2/status.json
+  rule:
+    failure_class: sleeps
+    idle_minutes: 10
+    wake_seconds: 10
+    credit_usd_per_month: 5
+    activity: outbound traffic, not inbound requests
+    keep_safe: none
+
+- provider: railway
+  kind: database
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://docs.railway.com/pricing/free-plan
+  status_page: https://status.railway.com/api/v2/status.json
+  rule:
+    failure_class: sleeps
+    idle_minutes: 10
+    wake_seconds: 10
+    activity: outbound traffic; data is kept while asleep
+    keep_safe: none
+
+- provider: mongodb_atlas
+  kind: mongodb
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://mongodb.com/docs/atlas/pause-terminate-cluster/
+  status_page: https://status.mongodb.com/api/v2/status.json
+  rule:
+    failure_class: suspended
+    inactivity_days: 30
+    keep_safe_interval_days: 10
+    activity: connections to the cluster
+    keep_safe: connect and read one document
+    recovery: resume the cluster from Atlas
+
+- provider: neon
+  kind: postgres
+  version: 1
+  verified_at: 2026-12-19
+  source_url: https://neon.com/docs/introduction/scale-to-zero
+  status_page: https://neonstatus.com/api/v2/status.json
+  rule:
+    failure_class: scales_to_zero
+    idle_minutes: 5
+    free_compute_hours_per_month: 50
+    activity: queries
+    keep_safe: none

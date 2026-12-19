@@ -100,7 +100,17 @@ class RenderAdapter(Adapter):
         if not resource.url:
             raise AdapterError("Render web service has no URL to wake")
         path = (resource.settings or {}).get("wake_path", "")
-        return self.probe_origin(resource.url, path)
+        result = self.probe_origin(resource.url, path)
+        if resource.external_id and self.credential:
+            # Tag the wake with the live deploy so a slow boot can be traced to a commit.
+            try:
+                deploys = self.api("GET", f"/services/{resource.external_id}/deploys", params={"limit": 1})
+                deploy = (deploys[0].get("deploy", deploys[0])) if deploys else {}
+                result.response["deploy_id"] = deploy.get("id")
+                result.response["commit"] = ((deploy.get("commit") or {}).get("id") or "")[:7]
+            except Exception:  # the wake itself succeeded; the tag is best effort
+                pass
+        return result
 
     # --- migration support (owner-approved actions only) ---------------------------------
 
