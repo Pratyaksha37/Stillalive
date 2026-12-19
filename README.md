@@ -38,6 +38,24 @@ npx wrangler secret put EDGE_SHARED_SECRET   # same value as STILLALIVE_EDGE_SHA
 npx wrangler deploy                          # set API_URL in wrangler.toml first
 ```
 
+## Budgets and warm windows
+
+Render's 750 free instance hours are shared by every service in a workspace. Stillalive records when each sleeping service was awake because of a wake, a warm-up or an observed visit. From that it forecasts the month: hours used, the current rate of visits, and the hours planned by warm windows.
+
+- **Warm windows** are opt-in periods, such as weekday office hours, when a project's sleeping services stay awake. They are set in your own time zone and handle daylight saving time.
+- **Applied today** is a one-click boost: the project stays warm from 09:00 to 18:00 for the next 72 hours.
+- Windows are planned against a cap of 90% of the allowance. If the forecast won't fit, windows are dropped in project-priority order and the reason is logged. A warm-up that would push the account over the cap is never started. You get an alert at 80% use.
+
+## Migrating before a fixed expiry
+
+Free Render Postgres databases expire 30 days after creation. Ten days before the expiry date, Stillalive proposes a migration:
+
+1. **Check:** the database size must fit the free tier, and the extensions it uses must exist on the new database. If not, the migration is refused with the reason and a provider without a fixed expiry is suggested.
+2. **Approval 1:** back up with `pg_dump`, create a new free database, restore, and compare every table by row count and an order-independent checksum. If anything differs, only the new database is deleted. The original is never modified.
+3. **Approval 2:** switch the app. The connection-string environment variable on the Render service is updated and a deploy starts. The previous value is stored encrypted, so **Undo switch** can put it back.
+
+Each step commits before the next one starts, so a worker restart picks up where it stopped.
+
 ## Supported platforms
 
 | Platform | Failure | What Stillalive does |
